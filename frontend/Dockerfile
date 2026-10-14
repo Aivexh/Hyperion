@@ -16,11 +16,13 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY frontend /app/frontend
 
 ENV PYTHONUNBUFFERED=1
-ENV BACKEND_URL=http://backend:8000
 ENV PORT=8501
 
 EXPOSE 8501
 
+WORKDIR /app/frontend
+
+CMD ["sh", "-c", "streamlit run app.py --server.port=${PORT:-8501} --server.address=0.0.0.0"]
 WORKDIR /app/frontend
 
 CMD ["sh", "-c", "streamlit run app.py --server.port=${PORT:-8501} --server.address=0.0.0.0"]
