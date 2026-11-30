@@ -23,6 +23,9 @@ async def get_evolution_status():
     """Returns status summary of current generations archive."""
     latest = archive_manager.get_latest_generation()
     all_gens = archive_manager.get_all_generations()
+    if not all_gens:
+        return {"total_generations": 0, "latest_generation_id": None, "latest_score": None,
+                "baseline_score": None, "improvement_delta": None}
     return {
         "total_generations": len(all_gens),
         "latest_generation_id": latest.generation_id,
