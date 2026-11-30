@@ -3,8 +3,8 @@ version: '3.8'
 services:
   backend:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./backend
+      dockerfile: Dockerfile
     container_name: hyperagent_backend
     ports:
       - "8000:8000"
@@ -35,3 +35,4 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
