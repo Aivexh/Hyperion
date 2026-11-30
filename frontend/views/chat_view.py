@@ -160,12 +160,30 @@ def render_chat_view():
                                 full_response + " ▌"
                             )
 
+                        elif event_type == "intent":
+                            thought_steps.append(
+                                f"Intent: {event.get('intent')} "
+                                f"(tool: {event.get('tool') or 'none'})"
+                            )
+
+                        elif event_type == "error":
+                            error_message = event.get("message", "Unknown error")
+                            st.error(error_message)
+                            thought_steps.append(
+                                f"An error occurred: {error_message}"
+                            )
+
                         elif event_type == "done":
                             completed = True
+                            final_status = event.get("status", "COMPLETED")
                             status_container.update(
-                                label="Task Execution Complete",
-                                state="complete",
-                                expanded=False,
+                                label=f"Task {final_status}",
+                                state=(
+                                    "complete"
+                                    if final_status == "COMPLETED"
+                                    else "error"
+                                ),
+                                expanded=final_status != "COMPLETED",
                             )
 
                 except Exception as exc:
