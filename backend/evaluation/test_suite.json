@@ -1,11 +1,15 @@
+
 [
   {
     "id": "task_1",
     "category": "Mathematical Reasoning",
     "prompt": "Calculate the result of (45 * 12) + sqrt(144) - 25% of 200.",
-    "expected_output": "480",
+    "expected_output": "502",
     "difficulty": "Medium",
-    "weight": 20
+    "weight": 20,
+    "expect_contains": [
+      "502"
+    ]
   },
   {
     "id": "task_2",
@@ -13,7 +17,10 @@
     "prompt": "What is Meta's HyperAgents research about and what are its key components?",
     "expected_output": "Self-improving AI agent system consisting of TaskAgent and MetaAgent with score-proportional parent selection.",
     "difficulty": "Medium",
-    "weight": 20
+    "weight": 20,
+    "expect_contains": [
+      "self-improving"
+    ]
   },
   {
     "id": "task_3",
