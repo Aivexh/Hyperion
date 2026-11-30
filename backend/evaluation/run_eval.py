@@ -1,4 +1,4 @@
-from app.evaluation.plot_generator import generate_performance_plots
+from evaluation.plot_generator import generate_performance_plots
 from app.hyperagent.meta_agent import meta_agent_mutator
 from app.hyperagent.archive import archive_manager
 import os
@@ -29,7 +29,7 @@ async def run_evaluation_pipeline(num_generations: int = 5):
             elif event.get("type") == "generation_created":
                 gen = event["generation"]
                 print(
-                    f"[SUCCESS] Created {gen['generation_id']} | Score: {gen['score']} (+{event['score_delta']} pts)")
+                    f"[SUCCESS] Created {gen['generation_id']} | Score: {gen['score']} ({event['score_delta']:+.1f} pts)")
 
     # Load final archive and plot
     archive_file = archive_manager.archive_path
