@@ -124,7 +124,7 @@ class MetaAgentMutator:
             evaluation_history=eval_result.test_results,
             token_cost=eval_result.estimated_cost_usd,
             status="active",
-            mutation_notes=f"Mutated from parent '{parent_gen.generation_id}' (Delta: +{score_delta} pts). Focus: {self.MUTATION_STRATEGIES[next_index % len(self.MUTATION_STRATEGIES)]['focus']}"
+            mutation_notes=f"Mutated from parent '{parent_gen.generation_id}' (Delta: {score_delta:+.1f} pts). Focus: {self.MUTATION_STRATEGIES[next_index % len(self.MUTATION_STRATEGIES)]['focus']}"
         )
 
         archive_manager.add_generation(new_generation)
@@ -134,7 +134,7 @@ class MetaAgentMutator:
             "generation": new_generation.model_dump(),
             "parent_id": parent_gen.generation_id,
             "score_delta": score_delta,
-            "message": f"Successfully created Generation {new_gen_id}! Score: {new_generation.score} (+{score_delta} pts)"
+            "message": f"Successfully created Generation {new_gen_id}! Score: {new_generation.score} ({score_delta:+.1f} pts)"
         }
 
     async def _query_llm_meta_prompt(self, parent_gen: Generation) -> str:
@@ -172,3 +172,4 @@ class MetaAgentMutator:
         return ""
 
 meta_agent_mutator = MetaAgentMutator()
+
