@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 from datetime import datetime
 from typing import Dict, List, Any, Optional
 from pydantic import BaseModel, Field
@@ -30,6 +31,7 @@ class ArchiveManager:
     def __init__(self, archive_path: str = settings.ARCHIVE_PATH):
         self.archive_path = archive_path
         self.generations: Dict[str, Generation] = {}
+        self._lock = threading.RLock()
         self.load_archive()
 
     def load_archive(self):
@@ -47,27 +49,21 @@ class ArchiveManager:
             self._create_seed_generation()
 
     def _create_seed_generation(self):
-        """Initializes baseline Generation G0."""
+        """Initializes baseline Generation G0 with a *measured* score (see evaluator.py)."""
+        from app.hyperagent.evaluator import llm_judge_evaluator  # lazy: avoids import cycle
+
+        ev = llm_judge_evaluator.evaluate_generation("gen_0", BASELINE_PROMPT_G0)
         g0 = Generation(
             generation_id="gen_0",
             parent_id=None,
             prompt=BASELINE_PROMPT_G0,
-            code_mutations="Standard ReAct loop logic with standard tool bindings.",
-            score=62.5,
-            rubric_scores={
-                "correctness": 24.0,       # Max 40
-                "tool_efficiency": 18.0,   # Max 30
-                "reasoning_clarity": 14.5, # Max 20
-                "speed_cost": 6.0          # Max 10
-            },
-            evaluation_history=[
-                {"task": "Math Equation", "score": 70.0, "status": "PASSED"},
-                {"task": "Fact Lookup", "score": 60.0, "status": "PASSED"},
-                {"task": "Multi-Step Logic", "score": 57.5, "status": "PARTIAL"}
-            ],
-            token_cost=0.0015,
+            code_mutations="Baseline: intent router + tool registry.",
+            score=ev.total_score,
+            rubric_scores=ev.rubric_breakdown,
+            evaluation_history=ev.test_results,
+            token_cost=ev.estimated_cost_usd,
             status="active",
-            mutation_notes="Baseline seed generation G0 created."
+            mutation_notes="Baseline seed generation G0 (score measured by the benchmark evaluator).",
         )
         self.generations["gen_0"] = g0
         self.save_archive()
@@ -78,12 +74,16 @@ class ArchiveManager:
             "generations": {gid: gen.model_dump() for gid, gen in self.generations.items()},
             "last_updated": datetime.utcnow().isoformat()
         }
-        with open(self.archive_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        with self._lock:
+            tmp = f"{self.archive_path}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, self.archive_path)  # atomic: never leaves a half-written archive
 
     def add_generation(self, generation: Generation) -> Generation:
-        self.generations[generation.generation_id] = generation
-        self.save_archive()
+        with self._lock:
+            self.generations[generation.generation_id] = generation
+            self.save_archive()
         return generation
 
     def get_generation(self, gen_id: str) -> Optional[Generation]:
