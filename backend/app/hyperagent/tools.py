@@ -4,139 +4,23 @@ import math
 import operator
 import re
 
-import httpx
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# web_search
+# web_search (legacy string API; real logic lives in app.hyperagent.search)
 # ---------------------------------------------------------------------------
 
-_SEARCH_URL = "https://api.duckduckgo.com/"
-_SEARCH_TIMEOUT_SECONDS = 4.0
-_FALLBACK_LABEL = "[Predefined fallback knowledge - NOT a live search result]"
-
-# Predefined answers used ONLY when live search yields nothing. Patterns are
-# deliberately specific so broad words such as "meta" or "france" on their own
-# do not trigger them.
-_FALLBACK_KNOWLEDGE = (
-    (
-        re.compile(r"\bhyper-?agents?\b"),
-        "HyperAgents describes self-improving AI agent systems in which a "
-        "meta-level agent modifies a task agent's prompts and code across "
-        "generations, using score-proportional selection.",
-    ),
-    (
-        re.compile(r"\bcapital (?:city )?of france\b"),
-        "The capital of France is Paris.",
-    ),
-    (
-        re.compile(r"\bfibonacci\b"),
-        "Fibonacci sequence: F(0)=0, F(1)=1, F(n)=F(n-1)+F(n-2). F(10) is 55.",
-    ),
-    (
-        re.compile(r"\bprime numbers?\b"),
-        "A prime number is a natural number greater than 1 whose only positive "
-        "divisors are 1 and itself.",
-    ),
-)
-
-
-def _fallback_answer(query_lower: str):
-    for pattern, answer in _FALLBACK_KNOWLEDGE:
-        if pattern.search(query_lower):
-            return answer
-    return None
-
-
-def _collect_topic_texts(topics) -> list:
-    """Flatten DuckDuckGo RelatedTopics (which may contain nested groups)."""
-    texts = []
-    if not isinstance(topics, list):
-        return texts
-    for item in topics:
-        if not isinstance(item, dict):
-            continue
-        text = item.get("Text")
-        if isinstance(text, str) and text.strip():
-            texts.append(text.strip())
-        nested = item.get("Topics")
-        if nested:
-            texts.extend(_collect_topic_texts(nested))
-    return texts
-
-
 def web_search(query: str) -> str:
-    """Search via the DuckDuckGo Instant Answer API.
+    """Legacy string wrapper. Returns results or an explicit failure message.
 
-    Live results are returned as "Live search result ...". If live search
-    returns nothing useful, a narrowly matched predefined answer may be
-    returned, always prefixed with an explicit fallback label.
+    Canned "fallback knowledge" was removed: it looked like search output but was not.
     """
-    if not isinstance(query, str) or not query.strip():
-        return "Search error: Empty search query provided."
+    from app.hyperagent.search import search_web
 
-    query_clean = query.strip()
-    failure = None  # Why live search did not produce a result, if known.
-
-    try:
-        with httpx.Client(timeout=_SEARCH_TIMEOUT_SECONDS) as client:
-            resp = client.get(
-                _SEARCH_URL,
-                params={
-                    "q": query_clean,
-                    "format": "json",
-                    "no_html": "1",
-                    "skip_disambig": "1",
-                },
-            )
-        if resp.status_code != 200:
-            failure = f"search provider returned HTTP {resp.status_code}"
-        else:
-            data = resp.json()
-            if not isinstance(data, dict):
-                failure = "search provider returned an unexpected response format"
-            else:
-                abstract = data.get("AbstractText")
-                if isinstance(abstract, str) and abstract.strip():
-                    source = data.get("AbstractURL")
-                    suffix = f" (Source: {source})" if isinstance(source, str) and source else ""
-                    return f"Live search result for '{query_clean}': {abstract.strip()}{suffix}"
-
-                snippets = _collect_topic_texts(data.get("RelatedTopics"))
-                if snippets:
-                    return (
-                        f"Live search snippets for '{query_clean}': "
-                        + " | ".join(snippets[:2])
-                    )
-    except httpx.TimeoutException:
-        failure = "the search request timed out"
-        logger.warning("web_search timed out for query %r", query_clean)
-    except httpx.RequestError as exc:
-        failure = f"the search request failed ({type(exc).__name__})"
-        logger.warning("web_search request error for query %r: %s", query_clean, exc)
-    except ValueError as exc:  # includes JSON decoding errors
-        failure = "the search provider returned a malformed response"
-        logger.warning("web_search malformed response for query %r: %s", query_clean, exc)
-
-    if failure:
-        logger.warning("web_search live lookup failed for %r: %s", query_clean, failure)
-
-    fallback = _fallback_answer(query_clean.lower())
-    if fallback:
-        reason = f" Live search unavailable: {failure}." if failure else " Live search returned no results."
-        return f"{_FALLBACK_LABEL}{reason} {fallback}"
-
-    if failure:
-        return (
-            f"Search unavailable for '{query_clean}': {failure}. "
-            "No results could be retrieved; try again later."
-        )
-    return (
-        f"No useful live search results were found for '{query_clean}'. "
-        "Try a more specific query or another search provider."
-    )
+    result = search_web(query)
+    return result.render(query)
 
 
 # ---------------------------------------------------------------------------
@@ -166,7 +50,7 @@ _UNARY_OPS = {
 _PROMPT_WORDS = re.compile(
     r"\bwhat is\b|\bwhat's\b|\bcalculate\b|\bcompute\b|\bplease\b|"
     r"\bcan you\b|\bcould you\b|\bgive me\b|\bthe answer to\b|"
-    r"\banswer of\b|\bsolve\b"
+    r"\banswer of\b|\bsolve\b|\bthe result of\b|\bresult of\b"
 )
 
 
@@ -182,6 +66,9 @@ def _normalize_expression(original: str) -> str:
         .replace("^", "**")
     )
 
+    # sqrt(144) -> ((144)**0.5)
+    cleaned = re.sub(r"sqrt\(\s*([^()]+?)\s*\)", r"((\1)**0.5)", cleaned)
+
     # "25% of 200" / "25 percent of 200"
     cleaned = re.sub(
         r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s*of\s*(\d+(?:\.\d+)?)",
@@ -194,7 +81,7 @@ def _normalize_expression(original: str) -> str:
     cleaned = re.sub(r"\bdivided by\b", "/", cleaned)
     cleaned = re.sub(r"\bplus\b", "+", cleaned)
     cleaned = re.sub(r"\bminus\b", "-", cleaned)
-    cleaned = re.sub(r"[?!]+$", "", cleaned).strip()
+    cleaned = re.sub(r"[?!.]+$", "", cleaned).strip()
 
     # Standalone percentage: 25% -> (25/100). A % followed by an operand
     # (e.g. "10 % 3") is the modulo operator and is left alone.
@@ -369,3 +256,4 @@ AVAILABLE_TOOLS = {
     "python_interpreter": python_interpreter,
     "data_analyzer": data_analyzer,
 }
+
