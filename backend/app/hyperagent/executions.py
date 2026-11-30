@@ -84,8 +84,4 @@ def _default_store() -> ExecutionStore:
     return ExecutionStore(settings.EXECUTIONS_PATH)
 
 
-from functools import lru_cache
-
-@lru_cache(maxsize=1)
-def get_execution_store() -> "ExecutionStore":
-    return _default_store()
+execution_store = _default_store()
