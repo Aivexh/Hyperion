@@ -44,6 +44,9 @@ class HyperAgentAPIClient:
         
         try:
             with requests.post(url, json=payload, stream=True, timeout=60) as response:
+                if response.status_code != 200:
+                    yield {"type": "error", "message": f"Backend returned HTTP {response.status_code}"}
+                    return
                 for line in response.iter_lines():
                     if line:
                         decoded = line.decode('utf-8')
